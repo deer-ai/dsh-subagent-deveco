@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DevEco Code Subagent",
+    "description": "Delegate one self-contained task to the locally signed-in DevEco Code CLI over its ACP interface, reusing its login and model directory without a separate credential."
+  }
+}

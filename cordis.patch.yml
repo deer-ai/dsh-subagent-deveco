@@ -1,0 +1,23 @@
+# Register the DevEco Code subagent provider and its delegation tool without
+# changing the profile's default model. DevEco Code keeps its own CLI login
+# (opencode-compatible ~/.config/deveco); no DSH credential is created.
+- insert:
+    - id: subagent-deveco
+      name: '@deer-ai/dsh-subagent-deveco'
+      config:
+        # command: <absolute path to the native deveco executable or the bin/deveco launcher>
+        #   default: this machine's install (Volta tools, then the npm global, then DEVECO_BIN_PATH)
+        # model: deveco/DeepSeek-V4.1-Flash-1214
+        #   omit to keep DevEco Code's own default model
+        # effort: low
+        #   thinking effort for the chosen model (low | medium | high | max)
+        # mode: build
+        #   session mode (build | goal | plan | ask)
+        # permissionMode: auto-approve
+        #   (auto-approve | deny) — how unattended session/request_permission offers are answered
+    - id: tool-subagent-deveco
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: deveco
+        toolName: subagent_deveco
+        maxDepth: provider-managed
