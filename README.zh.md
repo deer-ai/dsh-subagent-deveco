@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 摘要
 
-当委派任务需要在父会话的工作区中运行一个真实的、无人值守的 DevEco Code 会话时，把 `@deer-ai/dsh-subagent-deveco` 安装到 Profile 中。每次委派都会新启动一个 `deveco acp` 进程（ACP v1，走 stdio），针对单个自包含文本任务执行，只返回选定的答案或安全的失败诊断。本机已登录的 `deveco` CLI 继续拥有认证权威，本提供程序不创建任何 DSH 凭据；`permissionMode` 决定如何应答无人值守的权限请求。该捆绑包注册提供程序，并把对应的委派工具作为全局工具加入。
+当委派任务需要在父会话的工作区中运行一个真实的、无人值守的 DevEco Code 会话时，把 `@deer-ai/dsh-subagent-deveco` 安装到 Profile 中。每次委派都会新启动一个 `deveco acp` 进程（ACP v1，走 stdio），针对单个自包含文本任务执行，只返回选定的答案或安全的失败诊断。本机已登录的 `deveco` CLI 继续拥有认证权威，本提供程序不创建任何 DSH 凭据；`permissionMode` 决定如何应答无人值守的权限请求。该捆绑包注册提供程序，把对应的委派工具作为全局工具加入，并提供设置页：读取账号模型列表，并为该行保存默认模型与推理等级。
 
 ## 目录
 
@@ -35,11 +35,11 @@ kind: "package-bundle"
 3. npm 全局布局（Windows 为 `%APPDATA%\npm\node_modules\@deveco\deveco-code`，其他平台为 `~/.npm-global` 或 `/usr/local/lib/node_modules`）；
 4. `DEVECO_BIN_PATH` 二进制文件，与官方 `bin/deveco` 启动器自身的覆盖约定一致。
 
-启动计划用 Node 运行包内官方 `bin/deveco` 启动器（`node <launcher> acp`）；由启动器选择原生二进制（缺少 AVX2 时回退 baseline 变体）。`deveco.cmd` / `deveco.ps1` 之类的 shell 垫片不能直接使用——子进程接缝不经过 shell，直接按 argv 生成进程。可用 `command`（原生可执行文件、`bin/deveco` 启动器或其他 JavaScript 入口的绝对路径）覆盖，JavaScript 入口还可配合 `node` 指定运行时。
+启动计划优先使用包 postinstall 复制到 `bin/deveco.exe` 的原生二进制——安装时已为本机选定的平台变体（含 baseline）——并直接生成进程。这样目标进程留在 Host 的隐藏控制台启动路径上：官方 `bin/deveco` 启动器会以 `stdio: 'inherit'` 再生成一个子进程，在 Windows 上会为它分配一个可见的控制台窗口。当没有 postinstall 复制件时，回退到用 Node 运行启动器（`node <launcher> acp`）。`deveco.cmd` / `deveco.ps1` 之类的 shell 垫片不能直接使用——子进程接缝不经过 shell，直接按 argv 生成进程。可用 `command`（原生可执行文件、`bin/deveco` 启动器或其他 JavaScript 入口的绝对路径）覆盖，JavaScript 入口还可配合 `node` 指定运行时；旁边存在 `deveco.exe` 复制件的启动器条目会解析到该复制件。
 
 ### 安装捆绑包
 
-启用捆绑包会通过常规捆绑包安装器安装包并选中其 profile 层。该层注册 `deveco` 提供程序，并把 `subagent_deveco` 作为全局工具加入每个 Agent；在发生委派之前不会启动任何子进程。仅在安装器提示需要重启时才重启。
+启用捆绑包会通过常规捆绑包安装器安装包并选中其 profile 层。该层注册 `deveco` 提供程序，把 `subagent_deveco` 作为全局工具加入每个 Agent，并挂载捆绑包详情页背后的设置服务；在发生委派或探测之前不会启动任何子进程。仅在安装器提示需要重启时才重启。
 
 禁用会取消选中该层并保留已安装的包。启用或禁用会在运行中的 Host 注册或移除全局工具，存活的 Agent 在下次请求时即可看到变化。
 
@@ -66,9 +66,11 @@ kind: "package-bundle"
 
 配置的 `model` 会对照 `session/new` 返回的 `model` 配置项校验；不在账号目录中时运行在启动阶段失败，而不是悄悄回退。配置的 `effort` 通过 `effort` 配置项下发，由服务端对照所选模型公开的选项校验；未公开的力度在启动阶段失败。下发顺序：先 `mode`，再 `model`，最后 `effort`。
 
+捆绑包详情页承载模型设置：它在临时目录里跑一次一次性 ACP 握手来探测账号，列出该会话公布的模型及各模型的推理等级，并在选择时立即持久化——没有保存按钮；委派单个任务时仍可用参数覆盖这两项。当探测结果为 `deveco-missing` 时，页面用指向 [DevEco Code](https://gitcode.com/openharmony-sig/deveco-code) 的安装引导与「重新检测」按钮替代选择器，因此 CLI 不存在时不会提供任何可选项。
+
 ### 暴露的工具
 
-捆绑包插入 Host 行 `tool-subagent-deveco`，因此 `subagent_deveco` 是对所有预设（含 minimal）可见的全局工具。后续用户补丁可以按 id 配置或禁用该行。若要在不选中捆绑包层的情况下挂载提供程序与工具，可在 `cordis.patch.yml` 中插入相同的行：
+捆绑包插入 Host 行 `tool-subagent-deveco`，因此 `subagent_deveco` 是对所有预设（含 minimal）可见的全局工具。后续用户补丁可以按 id 配置或禁用该行。若要在不选中捆绑包层的情况下挂载提供程序、工具与设置服务，可在 `cordis.patch.yml` 中插入相同的行：
 
 ```yaml
 - insert:
@@ -80,6 +82,8 @@ kind: "package-bundle"
         provider: deveco
         toolName: subagent_deveco
         maxDepth: provider-managed
+    - id: deveco-settings
+      name: '@deer-ai/dsh-subagent-deveco/settings'
 ```
 
 工具在接受任务时返回子智能体名称，并在完成时把结果投递给父 Agent。每次外部激活只运行一次，不接受后续输入或续跑。
@@ -115,7 +119,10 @@ kind: "package-bundle"
 | [`lib/index.js`](lib/index.js) | 插件入口：配置 schema、安装发现、提供程序注册 |
 | [`lib/run.js`](lib/run.js) | 运行生命周期：启动计划解析、生成进程、发布、结算、取消、处置 |
 | [`lib/wire.js`](lib/wire.js) | 最小 ACP v1 JSON-RPC 协议实现 |
-| [`cordis.patch.yml`](cordis.patch.yml) | 注册提供程序并提供委派工具的 profile 层 |
+| [`lib/probe.js`](lib/probe.js) | 只读设置探测：一次性握手、模型与推理等级目录 |
+| [`lib/settings-service.js`](lib/settings-service.js) | Host Remote（`probe` / `save`），读写提供方行的配置 |
+| [`lib/client.js`](lib/client.js) | 捆绑包详情页上的浏览器设置表单 |
+| [`cordis.patch.yml`](cordis.patch.yml) | 注册提供程序、委派工具与设置服务的 profile 层 |
 
 ### 运行流程
 
@@ -142,6 +149,8 @@ Start 只接受非空文本块序列，并使用子代理服务选定的子工�
 ## 已知限制与后续工作
 
 - **仅委派。** DevEco Code 模型不能被选为主会话模型。DevEco Code 运行自己的智能体循环，DSH 看不到其逐工具步骤；只有最终答案返回父会话。
+- **模型与等级 id 属于 DevEco Code 自身。** 配置值必须是账号会话公布过的取值，设置页才是权威列表；未公布的取值会在配置阶段失败，而不是回退。
+- **设置页探测要启动一次进程。** 读取模型列表会在临时目录执行一次真实 ACP 握手，并限时 45 秒；它从不提交提示。
 - **每实例一个模型。** 目录把子智能体模型选择绑定到 DSH 自身的 LLM 提供程序，外部提供程序无法按次选择模型。要暴露多个模型，请用不同的 `providerName` 与工具名挂载多个实例。
 - **依赖本机登录。** CLI 缺失、未登录或配置的模型不在账号目录中时，委派在启动阶段失败。账户余额不足之类的运行时错误会以 prompt 阶段的错误诊断返回。
 - **实际的权限请求取决于 CLI 自身策略。** 插件按上文应答 ACP 层请求；本地 `~/.config/deveco` 的权限配置决定是否真的会有请求到达。

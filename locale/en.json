@@ -1,6 +1,26 @@
 {
   "meta": {
     "title": "DevEco Code Subagent",
-    "description": "Delegate one self-contained task to the locally signed-in DevEco Code CLI over its ACP interface, reusing its login and model directory without a separate credential."
+    "description": "Delegate one self-contained task to the locally signed-in DevEco Code CLI over its ACP interface, reusing its model list without a separate login."
+  },
+  "devecoSettings": {
+    "sectionTitle": "Models",
+    "sectionIntro": "Set the default model and reasoning level here, and a single delegated task can still override them.",
+    "rowLabel": "Select model",
+    "model": "Model",
+    "modelDefault": "Follow DevEco Code default",
+    "effort": "Reasoning levels",
+    "effortDefault": "Default",
+    "noEffort": "This model advertises no reasoning-level option",
+    "checking": "Reading available models…",
+    "checkFailed": "Could not read available models",
+    "retry": "Retry",
+    "applying": "Saving…",
+    "saveFailed": "Save failed",
+    "installTitle": "DevEco Code is not installed",
+    "installIntro": "This plugin runs the DevEco Code CLI on this machine over ACP, so a model can be chosen only after you install it.",
+    "installSteps": "Install it, run deveco in a terminal and finish sign-in, then come back and press Recheck.",
+    "installLink": "Get the DevEco Code CLI",
+    "recheck": "Recheck"
   }
 }

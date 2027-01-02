@@ -103,8 +103,34 @@ test('launch plan resolution', () => {
 test('default launch resolves this machine\'s install', () => {
   const plan = defaultDevecoLaunch()
   assert.ok(plan !== undefined, 'an install root or DEVECO_BIN_PATH must be found on this machine')
-  assert.match(plan.entry, /[\\/]deveco$/)
+  assert.match(plan.entry, /[\\/]deveco(\.exe)?$/)
   assert.ok(plan.prefixArgs.length === 1 || plan.prefixArgs.length === 0)
+})
+
+test('launch resolution prefers the postinstall native binary', () => {
+  const root = 'C:/deveco/pkg'
+  const native = join(root, 'bin', 'deveco.exe')
+  const launcher = join(root, 'bin', 'deveco')
+  // A package root with the native copy beside the launcher resolves to the
+  // direct native spawn (no Node prefix): that keeps the child on the Host's
+  // hidden-console launch path instead of the launcher's visible child.
+  const plan = defaultDevecoLaunch({ env: {}, roots: [root], exists: (p) => p === native })
+  assert.deepEqual(plan, { prefixArgs: [], entry: native })
+  // Without the native copy, the launcher plan with the Node prefix is kept.
+  const fallback = defaultDevecoLaunch({ env: {}, roots: [root], exists: (p) => p === launcher })
+  assert.deepEqual(fallback, { prefixArgs: [process.execPath], entry: launcher })
+  // A configured launcher entry with the native binary beside it resolves to it.
+  const configured = resolveDevecoLaunch(launcher, 'C:/node/node.exe', {
+    exists: (p) => p === native,
+    readFile: () => '#!/usr/bin/env node\n',
+  })
+  assert.deepEqual(configured, { prefixArgs: [], entry: native })
+  // A configured entry without the sibling resolves unchanged.
+  const plain = resolveDevecoLaunch(launcher, 'C:/node/node.exe', {
+    exists: () => false,
+    readFile: () => '#!/usr/bin/env node\n',
+  })
+  assert.deepEqual(plain, { prefixArgs: ['C:/node/node.exe'], entry: launcher })
 })
 
 test('install roots honour DEVECO_HOME and DEVECO_BIN_PATH', () => {
@@ -227,6 +253,48 @@ test('unknown model fails before configure requests are sent', async () => {
   await new Promise(r => setImmediate(r))
   reply(fromClient[0].id, { sessionId: 'ses_1', configOptions: DEVECO_CONFIG_OPTIONS })
   await assert.rejects(p, /not in the account's model directory/)
+  wire.close()
+})
+
+test('startSession retains the advertised config options', async () => {
+  const { wire, fromClient, reply } = makeWire()
+  wire.start()
+  const p = wire.startSession('C:/work', new AbortController().signal)
+  await new Promise(r => setImmediate(r))
+  reply(fromClient[0].id, {
+    sessionId: 'ses_1',
+    configOptions: DEVECO_CONFIG_OPTIONS,
+    modes: { availableModes: [{ id: 'build' }], currentModeId: 'build' },
+  })
+  await p
+  assert.deepEqual(wire.configOptions, DEVECO_CONFIG_OPTIONS)
+  wire.close()
+})
+
+test('setConfigOption sends the selection and adopts the refreshed options', async () => {
+  const { wire, fromClient, reply } = makeWire()
+  wire.start()
+  wire.sessionId = 'ses_1'
+  const refreshed = DEVECO_CONFIG_OPTIONS.map(option => option.id === 'model'
+    ? { ...option, currentValue: 'deveco/Other-Model' }
+    : option)
+  const p = wire.setConfigOption('model', 'deveco/Other-Model', new AbortController().signal)
+  await new Promise(r => setImmediate(r))
+  assert.equal(fromClient[0].method, 'session/set_config_option')
+  assert.deepEqual(fromClient[0].params, { sessionId: 'ses_1', configId: 'model', value: 'deveco/Other-Model' })
+  reply(fromClient[0].id, { configOptions: refreshed })
+  await p
+  assert.equal(wire.configOptions.find(o => o.id === 'model').currentValue, 'deveco/Other-Model')
+  wire.close()
+})
+
+test('setConfigOption without a session rejects before sending', async () => {
+  const { wire } = makeWire()
+  wire.start()
+  await assert.rejects(
+    wire.setConfigOption('model', 'x', new AbortController().signal),
+    /no session to set config option on/,
+  )
   wire.close()
 })
 
